@@ -1,0 +1,73 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: indoor-climate-api
+  namespace: climate-sensor
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: indoor-climate-api
+  template:
+    metadata:
+      labels:
+        app: indoor-climate-api
+    spec:
+      containers:
+        - name: indoor-climate-api
+          image: codeanish/climate-sensor-data-logger:latest
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: indoor-climate-api-config
+            - secretRef:
+                name: indoor-climate-api-secret
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            failureThreshold: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: indoor-climate-api
+  namespace: climate-sensor
+spec:
+  selector:
+    app: indoor-climate-api
+  ports:
+    - protocol: TCP
+      port: 8080
+      targetPort: 8080
+  type: ClusterIP
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: indoor-climate-api-ingress
+  namespace: climate-sensor
+spec:
+  ingressClassName: "nginx"
+  rules:
+    - host: climate-sensor.local.codeanish.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: indoor-climate-api
+                port:
+                  number: 8080
